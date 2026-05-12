@@ -1,0 +1,31 @@
+output_dir: ./results-smoke
+seed: 42
+warmup_requests: 2
+repeats: 1
+inter_cell_idle_seconds: 0
+inter_engine_idle_seconds: 0
+request_timeout_seconds: 600
+server_ready_timeout_seconds: 900
+host: 127.0.0.1
+port: 8000
+
+models:
+  qwen3_8b:
+    mlx: mlx-community/Qwen3-8B-4bit
+    gguf: ./models/Qwen3-8B-Q4_K_M.gguf
+    ollama_tag: qwen3:8b
+    tokenizer: Qwen/Qwen3-8B
+
+active_model: qwen3_8b
+
+engines:
+  - name: mlx-lm
+    type: mlx
+    cmd: [".venv/bin/mlx_lm.server", "--model", "{mlx}", "--port", "{port}"]
+    ready_endpoint: /v1/models
+
+matrix:
+  prompt_tokens: [128]
+  output_tokens: 64
+  concurrency: [1, 4]
+  temperature: 0.0

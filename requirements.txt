@@ -1,0 +1,9 @@
+httpx[http2]>=0.27
+PyYAML>=6.0
+psutil>=5.9
+transformers>=4.45
+datasets>=2.20
+matplotlib>=3.8
+pandas>=2.2
+numpy>=1.26
+tqdm>=4.66

@@ -1,0 +1,56 @@
+output_dir: ./results
+seed: 42
+warmup_requests: 5
+repeats: 3
+inter_cell_idle_seconds: 60
+inter_engine_idle_seconds: 300
+request_timeout_seconds: 600
+server_ready_timeout_seconds: 300
+host: 127.0.0.1
+port: 8000
+
+models:
+  qwen3_8b:
+    mlx: mlx-community/Qwen3-8B-4bit
+    gguf: ./models/Qwen3-8B-Q4_K_M.gguf
+    ollama_tag: qwen3:8b
+    tokenizer: Qwen/Qwen3-8B
+    served_name_overrides:
+      ollama: qwen3:8b
+
+active_model: qwen3_8b
+
+engines:
+  - name: mlx-lm
+    type: mlx
+    cmd: ["mlx_lm.server", "--model", "{mlx}", "--port", "{port}"]
+    ready_endpoint: /v1/models
+
+  - name: vllm-mlx
+    type: mlx
+    cmd: ["vllm-mlx", "serve", "{mlx}", "--port", "{port}", "--continuous-batching"]
+    ready_endpoint: /v1/models
+
+  - name: swiftlm
+    type: mlx
+    cmd: ["./SwiftLM/swiftlm", "serve", "--model", "{mlx}", "--port", "{port}"]
+    ready_endpoint: /v1/models
+
+  - name: llama-cpp
+    type: gguf
+    cmd: ["llama-server", "-m", "{gguf}", "--port", "{port}", "-ngl", "99", "-c", "16384"]
+    ready_endpoint: /health
+
+  - name: ollama
+    type: ollama
+    cmd: ["ollama", "serve"]
+    env:
+      OLLAMA_HOST: "127.0.0.1:{port}"
+    pull_first: "{ollama_tag}"
+    ready_endpoint: /v1/models
+
+matrix:
+  prompt_tokens: [128, 2048, 8192]
+  output_tokens: 256
+  concurrency: [1, 2, 4, 8, 16]
+  temperature: 0.0

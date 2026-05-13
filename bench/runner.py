@@ -16,6 +16,7 @@ from .engines import EngineSpec, ServerHandle, ServerStartupError, render_cmd
 from .memory import RSSSampler
 from .results import CSVResults, ResultRow
 from .workload import PromptBuilder, token_count_estimator
+from . import guidellm_runner
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +45,9 @@ class RunConfig:
     resume: bool = False
     dry_run: bool = False
     skip_thermal_idle: bool = False
+    load_gen: str = "builtin"  # "builtin" (our async client) | "guidellm"
+    guidellm_bin: Optional[str] = None  # path to the guidellm binary
+    guidellm_request_format: str = "/v1/completions"
 
 
 def _model_substitutions(model_cfg: Dict[str, str], port: int) -> Dict[str, str]:
@@ -207,23 +211,39 @@ class BenchRunner:
 
         log.info("[%s] cell prompt=%d concurrency=%d repeat=%d", spec.name, prompt_tokens, concurrency, repeat)
 
-        prompt_set = self.prompt_builder.build(
-            prompt_tokens=prompt_tokens,
-            count=concurrency,
-            cell_tag=f"{spec.name}-{prompt_tokens}-{concurrency}-{repeat}",
-        )
-
-        client = OAIClient(server.base_url, served_name, self.cfg.request_timeout_seconds, self.token_counter)
-
         sampler.reset()
         try:
-            cell = asyncio.run(
-                client.run_cell(
-                    prompts=prompt_set.prompts,
-                    max_tokens=self.matrix.output_tokens,
-                    temperature=self.matrix.temperature,
+            if self.cfg.load_gen == "guidellm":
+                if not self.cfg.guidellm_bin:
+                    raise RuntimeError("--load-gen=guidellm requires guidellm_bin to be set")
+                cell = guidellm_runner.run_cell(
+                    guidellm_bin=self.cfg.guidellm_bin,
+                    target_url=server.base_url,
+                    model=served_name,
+                    processor=self.model_cfg["tokenizer"],
+                    prompt_tokens=prompt_tokens,
+                    output_tokens=self.matrix.output_tokens,
+                    concurrency=concurrency,
+                    request_format=self.cfg.guidellm_request_format,
+                    timeout_seconds=self.cfg.request_timeout_seconds,
                 )
-            )
+                notes_parts.append("load-gen=guidellm")
+            else:
+                prompt_set = self.prompt_builder.build(
+                    prompt_tokens=prompt_tokens,
+                    count=concurrency,
+                    cell_tag=f"{spec.name}-{prompt_tokens}-{concurrency}-{repeat}",
+                )
+                client = OAIClient(
+                    server.base_url, served_name, self.cfg.request_timeout_seconds, self.token_counter
+                )
+                cell = asyncio.run(
+                    client.run_cell(
+                        prompts=prompt_set.prompts,
+                        max_tokens=self.matrix.output_tokens,
+                        temperature=self.matrix.temperature,
+                    )
+                )
         except Exception as e:
             log.exception("[%s] cell crashed: %s", spec.name, e)
             self._record_failed_cell(spec.name, prompt_tokens, concurrency, repeat, str(e))
@@ -233,12 +253,7 @@ class BenchRunner:
 
         ttft_p50, ttft_p95 = cell.ttft_percentiles()
         itl_p50, itl_p95 = cell.itl_percentiles()
-
-        avg_output = (
-            sum(r.output_tokens for r in cell.successful) // len(cell.successful)
-            if cell.successful
-            else 0
-        )
+        avg_output = cell.output_tokens_avg()
 
         row = ResultRow(
             run_id=str(uuid.uuid4()),

@@ -109,6 +109,12 @@ class CellResult:
             return None
         return toks / duration
 
+    def output_tokens_avg(self) -> int:
+        succ = self.successful
+        if not succ:
+            return 0
+        return sum(r.output_tokens for r in succ) // len(succ)
+
 
 def _percentile(values: Sequence[float], p: float) -> float:
     if not values:

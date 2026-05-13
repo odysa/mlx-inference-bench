@@ -61,6 +61,11 @@ mdutil -d "$PWD"
 # Smoke test — verify everything works (~2 min after model is cached)
 python bench.py --config config-smoke.yaml --no-thermal-idle
 
+# Same, but use guidellm as the load generator (open-loop arrivals, better stats)
+# Requires a separate Python 3.12/3.13 venv with `guidellm` installed.
+python bench.py --config config-smoke.yaml --no-thermal-idle \
+  --load-gen guidellm --guidellm-bin .venv-guidellm/bin/guidellm
+
 # Full matrix
 python bench.py --config config.yaml
 
@@ -101,6 +106,37 @@ Results land in `./results/`:
 | `peak_rss_gb` | Peak RSS of server process **plus children** (matters for Ollama) |
 | `model_load_seconds` | Wall time from process spawn to first `200` on the readiness endpoint |
 | `errors` | Request errors in this cell |
+
+## Load generators
+
+The harness ships with two load-generation backends, selected via `--load-gen`:
+
+- **`builtin`** (default) — a small async httpx client (`bench/client.py`). Launches N
+  concurrent requests, waits for all to finish, captures TTFT from the first
+  streamed token. Closed-loop: future requests start when the current cell ends.
+- **`guidellm`** — shells out to [guidellm](https://github.com/vllm-project/guidellm)
+  for each cell. Open-loop: requests are issued continuously at the target
+  concurrency level. Better statistical rigor (more requests per cell, percentile
+  math vetted upstream), and shows true sustained throughput rather than burst
+  behavior.
+
+Setup for guidellm path:
+
+```bash
+# guidellm needs Python 3.12 or 3.13 — NOT 3.14 (silent setup failure).
+python3.12 -m venv .venv-guidellm
+.venv-guidellm/bin/pip install guidellm
+```
+
+Two gotchas on macOS that the harness handles for you:
+- macOS Python forks crash in `_scproxy` when an HTTP client looks up system
+  proxies. The adapter sets `NO_PROXY=*` and `OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES`
+  on every guidellm invocation.
+- For reasoning models (Qwen3, DeepSeek-R1, o1-style), guidellm only watches
+  `delta.content` and misses `delta.reasoning`, reporting TTFT=0. The adapter
+  defaults to `--request-format /v1/completions` which bypasses the chat template
+  and the thinking mode entirely. Override with `--guidellm-request-format` if
+  benchmarking a non-reasoning model where the chat template matters.
 
 ## Caveats
 

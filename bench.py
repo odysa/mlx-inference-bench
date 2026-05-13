@@ -63,6 +63,12 @@ def main() -> int:
     p.add_argument("--plot-only", action="store_true", help="render plots from existing CSV; no benchmarking")
     p.add_argument("--csv", default=None, help="override CSV path")
     p.add_argument("--no-thermal-idle", action="store_true", help="disable inter-cell/engine cool-downs (faster, hotter)")
+    p.add_argument("--load-gen", choices=["builtin", "guidellm"], default="builtin",
+                   help="load generator: 'builtin' uses our async httpx client; 'guidellm' shells out to the guidellm CLI")
+    p.add_argument("--guidellm-bin", default=None,
+                   help="path to the guidellm CLI (required when --load-gen=guidellm). Tip: use a Python 3.12/3.13 venv.")
+    p.add_argument("--guidellm-request-format", default="/v1/completions",
+                   help="request endpoint guidellm hits. Default /v1/completions bypasses chat templates so reasoning models stream visible tokens.")
     p.add_argument("--log-level", default="INFO")
     args = p.parse_args()
 
@@ -109,6 +115,9 @@ def main() -> int:
         resume=args.resume,
         dry_run=args.dry_run,
         skip_thermal_idle=args.no_thermal_idle,
+        load_gen=args.load_gen,
+        guidellm_bin=args.guidellm_bin,
+        guidellm_request_format=args.guidellm_request_format,
     )
 
     runner = BenchRunner(

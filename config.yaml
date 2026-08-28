@@ -14,9 +14,13 @@ models:
     mlx: mlx-community/Qwen3-8B-4bit
     gguf: ./models/Qwen3-8B-Q4_K_M.gguf
     ollama_tag: qwen3:8b
+    # Rapid-MLX alias resolving to the same weights as `mlx` above.
+    rapidmlx_alias: qwen3-8b-4bit
     tokenizer: Qwen/Qwen3-8B
     served_name_overrides:
       ollama: qwen3:8b
+      # Rapid-MLX serves under the alias, so requests must use it.
+      rapidmlx: qwen3-8b-4bit
 
 active_model: qwen3_8b
 
@@ -34,6 +38,11 @@ engines:
   - name: swiftlm
     type: mlx
     cmd: ["./SwiftLM/swiftlm", "serve", "--model", "{mlx}", "--port", "{port}"]
+    ready_endpoint: /v1/models
+
+  - name: rapidmlx
+    type: mlx
+    cmd: ["rapid-mlx", "serve", "{rapidmlx_alias}", "--port", "{port}"]
     ready_endpoint: /v1/models
 
   - name: llama-cpp
